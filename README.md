@@ -1,74 +1,101 @@
-# SIH26102 Frontend — React + Vite + Tailwind
+# MPLADS Risk Intelligence Platform (SIH26102)
 
-A ledger/audit-styled frontend for the MPLADS Risk Intelligence platform, built against the
-already-tested backend APIs (auth, projects/risk, alerts, imports, cases).
+AI-powered risk intelligence, anomaly detection and early-warning platform for projects funded under
+the Members of Parliament Local Area Development Scheme (MPLADS). Built for Smart India Hackathon 2026.
 
-## What's built
+The platform scores every project on explainable risk factors, surfaces the highest-risk ones in a
+review queue, and gives officers a case workspace to investigate and close out flagged projects.
 
-| Screen | Route | Built against |
-|---|---|---|
-| Login | `/login` | `POST /auth/login`, `GET /auth/me` |
-| Executive Dashboard | `/dashboard` | `GET /alerts` (KPI counts derived client-side) |
-| Risk Queue | `/queue` | `GET /alerts?min_level=...` |
-| **Project Risk Profile** (centerpiece) | `/projects/:id` | `GET /projects/{id}/risk` |
-| Map Intelligence | `/map` | `GET /projects` (extended with lat/lon + risk, see below) |
-| Import Console | `/import` | `POST /imports/upload`, `GET /imports/{id}/preview`, `POST /imports/{id}/confirm` |
-| Case Workspace | `/cases`, `/cases/:id` | `GET/POST /cases`, `PATCH /cases/{id}/status`, `GET /cases/{id}/brief` |
+## Features
 
-## Design system
-"Official ledger, not a SaaS dashboard." Deep navy-indigo (`--color-ink`) on warm paper
-(`--color-paper`), Newsreader serif for headings, IBM Plex Sans for UI text, IBM Plex Mono for
-scores/codes/dates. Risk levels (Low/Medium/High/Critical) use color functionally -- see
-`src/index.css` `@theme` block for all tokens, and `src/components/RiskBadge.jsx` for the one
-place risk-level color mapping lives (change it there, not per-page).
+- **Explainable risk engine** - seven detectors feed a weighted score, and every score comes with the
+  factors that produced it. Scores are immutable: each recompute creates a new run instead of overwriting history.
+- **Detectors** - cost deviation, progress vs. expenditure mismatch, delay/stall, payment anomaly,
+  peer-group deviation, ML anomaly detection (scikit-learn) and duplicate-project similarity.
+- **Role-based access control** - national, state and district scopes for admins, officers, reviewers and auditors.
+- **Case workspace** - open cases from alerts, track status, comment, and generate a case brief.
+- **Import console** - upload, preview and confirm bulk project data.
+- **Map intelligence** - projects plotted by location and colored by risk level.
+- **Audit and compliance views** - an audit trail of actions and compliance reporting.
 
-## One backend change made while building this
-`GET /projects` originally didn't return coordinates or risk scores, which the Map page and
-queue views both need. Extended `ProjectListItem` (in the backend's `app/schemas/risk.py`) and
-the `/projects` route (`app/api/v1/projects.py`) to include `latitude`, `longitude`, `risk_level`,
-and `final_score` -- fetched via one extra query (latest score per project), not N+1. Already
-tested against real seeded data: coordinates and risk levels come through correctly. If you're
-running an older copy of the backend zip, re-download it -- this fix is included.
+## Tech stack
 
-## Setup
+| Layer | Technology |
+|---|---|
+| Backend | Python, FastAPI, SQLAlchemy 2, Alembic, Pydantic v2 |
+| Database | MySQL 8 |
+| Auth | JWT (python-jose), Argon2 password hashing (passlib) |
+| ML / data | scikit-learn, pandas, NumPy |
+| Frontend | React 19, Vite, Tailwind CSS 4, React Router, TanStack Query, Recharts, Leaflet |
+| Testing | pytest |
 
+## Screens
+
+| Screen | Route |
+|---|---|
+| Login | `/login` |
+| Executive dashboard | `/dashboard` |
+| Risk queue | `/queue` |
+| Project risk profile | `/projects/:id` |
+| Map intelligence | `/map` |
+| Import console | `/import` |
+| Cases | `/cases`, `/cases/:id` |
+
+## Getting started
+
+### Prerequisites
+- Python 3 (3.10+ recommended)
+- Node.js 20+
+- MySQL 8
+
+### Backend
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+# create a .env file (see "Configuration" below), then:
+alembic upgrade head
+python3 -m app.seeds.generate_synthetic_data   # deterministic synthetic dataset
+python3 -m app.seeds.seed_users                # local demo users (development only)
+python3 -m uvicorn app.main:app --reload       # http://127.0.0.1:8000
 ```
+
+### Frontend
+```bash
 npm install
-npm run dev
+npm run dev        # http://localhost:5173
+```
+The Vite dev server proxies `/api/*` to `http://127.0.0.1:8000`, so start the backend first.
+Local demo accounts are defined in `seed_users.py` and are for development only.
+
+### Tests
+```bash
+pytest
 ```
 
-Runs on `http://localhost:5173`. The Vite dev server proxies `/api/*` to
-`http://127.0.0.1:8000` (see `vite.config.js`), so **the backend must be running on port 8000**
-before you start the frontend -- no CORS config needed for local dev because of the proxy.
+## Configuration
 
-Backend startup reminder (from the backend's own README):
-```
-cd ../backend
-python3 -m uvicorn app.main:app --reload
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | SQLAlchemy URL, e.g. `mysql+pymysql://user:pass@localhost:3306/sih26102` |
+| `JWT_SECRET_KEY` | Secret used to sign tokens - use a long random value |
+| `JWT_ALGORITHM` | Token signing algorithm |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | Access token lifetime |
+| `CORS_ORIGINS` | Comma-separated allowed origins (default `http://localhost:5173`) |
+
+Never commit your `.env` file.
+
+## Production build
+```bash
+npm run build      # outputs to dist/
 ```
 
-Login with any of the 5 seeded test accounts, e.g. `admin@sih26102.gov.in` / `Admin@123`.
+## Roadmap
+- Dedicated analytics endpoint so dashboard KPIs are computed server-side instead of in the browser
+- Pagination for the risk queue and case lists
+- Visible indicator for projects missing location data on the map
+- Global toast notifications for mutations (recompute, status change, comments)
+- Screenshots and a short demo video in this README
 
-## Build for production
-```
-npm run build
-```
-Outputs to `dist/`. Confirmed this completes with zero errors (one harmless "chunk size" warning
-about bundle size -- fine for a hackathon demo, not worth code-splitting under deadline pressure).
-
-## Known gaps / next steps
-- **Not visually screenshot-tested** in this environment (Playwright's browser binary couldn't
-  download under this sandbox's network restrictions, and a later attempt to run the dev server
-  hit an environment hang unrelated to the code). The build compiles cleanly and every screen is
-  wired to real, already-tested backend endpoints, but give it an actual look in your own browser
-  before trusting it for a live demo -- sizing, spacing, and Leaflet map rendering specifically
-  haven't been eyeballed by anyone yet.
-- Executive Dashboard KPIs are computed client-side from `/alerts` (there's no dedicated
-  `/analytics/summary` endpoint yet). Fine for current scale; revisit if the alert list grows large.
-- No pagination UI yet on Risk Queue or Cases list (backend supports `limit`/`offset` params on
-  `/projects` already; `/alerts` and `/cases` would need the same added if lists grow past ~200).
-- Map page assumes projects have `latitude`/`longitude`; projects missing coordinates (VAL-008)
-  are silently excluded from the map rather than shown with a placeholder -- intentional for now,
-  but worth a "N projects have no location data" note if this becomes a common case.
-- No toast/notification system -- mutations (recompute, status change, comment) rely on inline
-  success/error states only. Fine for a demo, would want proper feedback for real use.
+## Context
+Developed for Smart India Hackathon 2026 (problem statement SIH26102).
